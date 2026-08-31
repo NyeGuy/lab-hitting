@@ -54,9 +54,9 @@ hitting render-pitcher --seed 0
 Measured on a short CPU run (`hitting train-pitcher --steps 16384 --seed 0 --eval-episodes 500`):
 
 ```
-random            500 pitches | miss <measured>  fair-hit <measured>
-trained           500 pitches | miss <measured>  fair-hit <measured>
-miss delta vs random: <measured>
+random            500 pitches | miss 0.456  fair-hit 0.124  mean-r 0.626
+trained           500 pitches | miss 1.000  fair-hit 0.000  mean-r 1.000
+miss delta vs random: +0.544
 ```
 
 ## Test
