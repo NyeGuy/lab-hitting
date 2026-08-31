@@ -1,9 +1,7 @@
-"""Custom PettingZoo AEC hitting arena.
+"""Custom PettingZoo AEC one-pitch arena.
 
-One pitch per episode. Pitcher is a first-class AEC agent but is meant to be
-scripted (not trained). Batter is the only learning agent.
-
-No physics: a 3x3 strike zone, discrete swing locations, readable contact tiers.
+Same 3x3 zone for the batting cage (learning batter, scripted pitcher) and the
+bullpen (learning pitcher, scripted batter). One pitch per episode. No physics.
 """
 
 from __future__ import annotations
@@ -45,7 +43,17 @@ REWARDS = {
     "fair-hit": 1.0,
 }
 
+# Pitcher wants the inverse: fair-hit < in-play < foul < miss/take-strike
+PITCHER_REWARDS = {
+    "fair-hit": 0.0,
+    "in-play": 0.25,
+    "foul": 0.55,
+    "miss": 1.0,
+    "take-strike": 1.0,
+}
+
 CONTACT_OUTCOMES = frozenset({"foul", "in-play", "fair-hit"})
+HEART_ZONE = 4  # middle-middle; scripted batter hunts this location
 
 
 def zone_row_col(zone: int) -> tuple[int, int]:
@@ -75,14 +83,19 @@ def batter_action_name(action: int) -> str:
 
 
 def scripted_pitch(np_random: np.random.Generator) -> int:
-    """Uniform random strike. The pitcher does not learn."""
+    """Uniform random strike. Used when the pitcher does not learn."""
     return int(np_random.integers(0, N_ZONES))
 
 
-def env(render_mode: str | None = None):
+def scripted_swing(pitch_zone: int | None = None) -> int:
+    """Always cover the heart (middle-middle). Deterministic hunt; ignores the pitch."""
+    return HEART_ZONE + 1
+
+
+def env(render_mode: str | None = None, *, arena: str = "hitting"):
     """Wrapped AEC env (PettingZoo convention)."""
     internal_render_mode = render_mode if render_mode != "ansi" else "human"
-    environment = raw_env(render_mode=internal_render_mode)
+    environment = raw_env(render_mode=internal_render_mode, arena=arena)
     if render_mode == "ansi":
         environment = wrappers.CaptureStdoutWrapper(environment)
     environment = wrappers.AssertOutOfBoundsWrapper(environment)
@@ -99,10 +112,11 @@ class raw_env(AECEnv):
         "is_parallelizable": False,
     }
 
-    def __init__(self, render_mode: str | None = None):
+    def __init__(self, render_mode: str | None = None, arena: str = "hitting"):
         super().__init__()
         self.possible_agents = [PITCHER, BATTER]
         self.render_mode = render_mode
+        self.arena = arena
         self.np_random, self.np_random_seed = seeding.np_random(None)
 
         self._observation_spaces = {
@@ -179,9 +193,8 @@ class raw_env(AECEnv):
         else:
             self.batter_action = int(action)
             self.outcome = classify_swing(self.pitch_zone, self.batter_action)
-            batter_reward = float(REWARDS[self.outcome])
-            self.rewards[BATTER] = batter_reward
-            self.rewards[PITCHER] = 0.0
+            self.rewards[BATTER] = float(REWARDS[self.outcome])
+            self.rewards[PITCHER] = float(PITCHER_REWARDS[self.outcome])
             self.terminations = {name: True for name in self.agents}
             self.truncations = {name: False for name in self.agents}
 
@@ -216,13 +229,24 @@ class raw_env(AECEnv):
         else:
             batter_txt = batter_action_name(self.batter_action)
         outcome = self.outcome or "—"
-        reward = REWARDS.get(self.outcome, 0.0)
+        if self.arena == "bullpen":
+            title = "Bullpen — one pitch"
+            pitcher_line = f"Pitcher:           zone {pitch_txt}"
+            batter_line = f"Batter (scripted): {batter_txt}"
+            reward = PITCHER_REWARDS.get(self.outcome, 0.0)
+            reward_note = "pitcher reward"
+        else:
+            title = "Hitting arena — one pitch"
+            pitcher_line = f"Pitcher (scripted): zone {pitch_txt}"
+            batter_line = f"Batter:            {batter_txt}"
+            reward = REWARDS.get(self.outcome, 0.0)
+            reward_note = "batter reward"
 
         lines = [
-            "Hitting arena — one pitch",
-            f"Pitcher (scripted): zone {pitch_txt}",
-            f"Batter:            {batter_txt}",
-            f"Outcome:           {outcome}   reward={reward:.2f}",
+            title,
+            pitcher_line,
+            batter_line,
+            f"Outcome:           {outcome}   {reward_note}={reward:.2f}",
             "",
             "      inside  middle  outside",
             f"high    {grid[0][0]}       {grid[0][1]}       {grid[0][2]}",

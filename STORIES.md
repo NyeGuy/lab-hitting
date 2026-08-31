@@ -1,6 +1,6 @@
 # Stories
 
-Markdown only. This repo is a hitting-arena training proof, not a game.
+Markdown only. This repo is a training proof, not a game.
 
 ## Hitting env
 
@@ -20,8 +20,16 @@ A short local `hitting train` run shows contact / fair-hit rate moving versus a 
 
 This is not nine innings, not fielding, and not a second learning agent.
 
-## Pitching arena (placeholder)
+## Bullpen (pitching arena)
 
-Out of scope for this repo.
+As a researcher I can invert the cage: train **only the pitcher** with the same tiny CPU PPO against a **scripted** batter.
 
-A later lab may invert the setup: learning pitcher, scripted batter. Do not implement it here. No pitching env, no extra agents, no shared runtime with Protostar or lab-play.
+The scripted batter is a readable rule: always hunt the heart (middle-middle). The pitcher has something to beat — throw the corners, induce a miss.
+
+A short local `hitting train-pitcher` run shows miss rate moving versus a random pitcher. I can eval, roll out random, and print one bullpen pitch as text.
+
+Same AEC, same discrete zone, no extra agents, no pitch types, no full at-bat.
+
+## Match (later)
+
+Out of scope. Live pitcher vs live batter, pitch types, swing types, and a full at-bat are a later slice. Do not implement them here.

@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from lab_hitting.env import CONTACT_OUTCOMES, N_BATTER_ACTIONS, N_ZONES
-from lab_hitting.gym_env import BatterGym
+from lab_hitting.gym_env import BatterGym, PitcherGym
 
 
 def _softmax_logits(logits: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -95,9 +95,17 @@ class EvalStats:
     mean_reward: float
     fair_hit_rate: float
     contact_rate: float
+    miss_rate: float
     outcomes: dict[str, int]
 
-    def format(self, label: str) -> str:
+    def format(self, label: str, role: str = "batter") -> str:
+        if role == "pitcher":
+            return (
+                f"{label:16} {self.episodes:4d} pitches | "
+                f"miss {self.miss_rate:.3f}  "
+                f"fair-hit {self.fair_hit_rate:.3f}  "
+                f"mean-r {self.mean_reward:.3f}"
+            )
         return (
             f"{label:16} {self.episodes:4d} pitches | "
             f"fair-hit {self.fair_hit_rate:.3f}  "
@@ -112,11 +120,11 @@ def evaluate(
     seed: int = 0,
     policy: ActorCritic | None = None,
     greedy: bool = True,
+    role: str = "batter",
 ) -> EvalStats:
-    # Keep the batter RNG independent of the scripted pitcher. The same seed
-    # correlates integers(0, 9) pitches with integers(0, 10) swings.
+    # Keep the learner RNG independent of the other side's scripted policy.
     rng = np.random.default_rng(seed + 1)
-    env = BatterGym()
+    env = PitcherGym() if role == "pitcher" else BatterGym()
     env.action_space.seed(seed + 1)
     counts: dict[str, int] = {}
     rewards: list[float] = []
@@ -138,11 +146,13 @@ def evaluate(
     n = max(len(rewards), 1)
     fair = counts.get("fair-hit", 0) / n
     contact = sum(counts.get(name, 0) for name in CONTACT_OUTCOMES) / n
+    miss = counts.get("miss", 0) / n
     return EvalStats(
         episodes=len(rewards),
         mean_reward=float(np.mean(rewards)),
         fair_hit_rate=fair,
         contact_rate=contact,
+        miss_rate=miss,
         outcomes=counts,
     )
 
@@ -159,10 +169,12 @@ def train(
     entropy_coef: float = 0.01,
     value_coef: float = 0.5,
     log=print,
+    role: str = "batter",
 ) -> ActorCritic:
     rng = np.random.default_rng(seed + 1)
-    env = BatterGym()
-    policy = ActorCritic()
+    env = PitcherGym() if role == "pitcher" else BatterGym()
+    n_actions = N_ZONES if role == "pitcher" else N_BATTER_ACTIONS
+    policy = ActorCritic(obs_dim=N_ZONES, n_actions=n_actions)
     opt_W = _Adam(policy.W.shape, lr)
     opt_b = _Adam(policy.b.shape, lr)
     opt_vW = _Adam(policy.vW.shape, lr)
@@ -219,11 +231,19 @@ def train(
         iteration += 1
         fair = outcomes.count("fair-hit") / n
         contact = sum(outcomes.count(name) for name in CONTACT_OUTCOMES) / n
-        log(
-            f"iter {iteration:02d}  steps {steps_done:6d}  "
-            f"rollout fair-hit {fair:.3f}  contact {contact:.3f}  "
-            f"mean-r {batch_rew.mean():.3f}"
-        )
+        miss = outcomes.count("miss") / n
+        if role == "pitcher":
+            log(
+                f"iter {iteration:02d}  steps {steps_done:6d}  "
+                f"rollout miss {miss:.3f}  fair-hit {fair:.3f}  "
+                f"mean-r {batch_rew.mean():.3f}"
+            )
+        else:
+            log(
+                f"iter {iteration:02d}  steps {steps_done:6d}  "
+                f"rollout fair-hit {fair:.3f}  contact {contact:.3f}  "
+                f"mean-r {batch_rew.mean():.3f}"
+            )
 
     env.close()
     return policy
