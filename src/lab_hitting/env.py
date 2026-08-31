@@ -17,8 +17,8 @@ from gymnasium.utils import seeding
 from pettingzoo import AECEnv
 from pettingzoo.utils import AgentSelector, wrappers
 
-PITCHER = "pitcher"
-BATTER = "batter"
+PITCHER = "pitcher_0"
+BATTER = "batter_0"
 
 N_ZONES = 9
 TAKE_ACTION = 0
@@ -40,8 +40,8 @@ ZONE_NAMES = (
 REWARDS = {
     "miss": 0.0,
     "take-strike": 0.0,
-    "foul": 0.25,
-    "in-play": 0.60,
+    "foul": 0.15,
+    "in-play": 0.40,
     "fair-hit": 1.0,
 }
 
@@ -106,7 +106,7 @@ class raw_env(AECEnv):
         self.np_random, self.np_random_seed = seeding.np_random(None)
 
         self._observation_spaces = {
-            PITCHER: Box(0.0, 1.0, shape=(1,), dtype=np.float32),
+            PITCHER: Box(0.0, 1.0, shape=(N_ZONES,), dtype=np.float32),
             BATTER: Box(0.0, 1.0, shape=(N_ZONES,), dtype=np.float32),
         }
         self._action_spaces = {
@@ -127,10 +127,8 @@ class raw_env(AECEnv):
         return self._action_spaces[agent]
 
     def observe(self, agent: str):
-        if agent == PITCHER:
-            return np.zeros(1, dtype=np.float32)
         obs = np.zeros(N_ZONES, dtype=np.float32)
-        if self.pitch_zone is not None:
+        if agent == BATTER and self.pitch_zone is not None:
             obs[self.pitch_zone] = 1.0
         return obs
 

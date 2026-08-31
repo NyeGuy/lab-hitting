@@ -57,7 +57,7 @@ Includes PettingZoo `api_test`, `seed_test`, and `render_test` on the custom AEC
 
 ## Layout
 
-- `src/lab_hitting/env.py` — custom AEC env (`pitcher`, `batter`)
+- `src/lab_hitting/env.py` — custom AEC env (`pitcher_0`, `batter_0`)
 - `src/lab_hitting/gym_env.py` — batter-only Gymnasium wrapper; pitcher is auto-scripted
 - `src/lab_hitting/ppo.py` — tiny CPU PPO
 - `src/lab_hitting/cli.py` — `train` / `eval` / `render`

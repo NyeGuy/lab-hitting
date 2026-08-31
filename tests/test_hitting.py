@@ -127,11 +127,10 @@ def test_short_ppo_beats_random():
     """Proof the stack learns: fair-hit rate must move vs a random batter."""
     rng_stats = evaluate(400, seed=0, policy=None)
     policy = train(total_steps=8_192, seed=0, log=lambda *_: None)
-    trained = evaluate(400, seed=0, policy=policy)
-    assert rng_stats.fair_hit_rate < 0.25
-    assert trained.fair_hit_rate > rng_stats.fair_hit_rate + 0.25
-    assert trained.contact_rate > rng_stats.contact_rate
-    # unused import guard for ActorCritic in case eval path needs it
+    trained = evaluate(400, seed=0, policy=policy, greedy=True)
+    assert rng_stats.fair_hit_rate < 0.20
+    assert trained.fair_hit_rate > rng_stats.fair_hit_rate + 0.30
+    assert trained.contact_rate > 0.85
     assert isinstance(policy, ActorCritic)
 
 

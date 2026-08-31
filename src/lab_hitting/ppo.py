@@ -111,16 +111,19 @@ def evaluate(
     *,
     seed: int = 0,
     policy: ActorCritic | None = None,
-    greedy: bool = False,
+    greedy: bool = True,
 ) -> EvalStats:
-    rng = np.random.default_rng(seed)
+    # Keep the batter RNG independent of the scripted pitcher. The same seed
+    # correlates integers(0, 9) pitches with integers(0, 10) swings.
+    rng = np.random.default_rng(seed + 1)
     env = BatterGym()
+    env.action_space.seed(seed + 1)
     counts: dict[str, int] = {}
     rewards: list[float] = []
     obs, _ = env.reset(seed=seed)
     for _ in range(episodes):
         if policy is None:
-            action = int(rng.integers(0, N_BATTER_ACTIONS))
+            action = int(env.action_space.sample())
         elif greedy:
             action = policy.greedy(obs)
         else:
@@ -151,13 +154,13 @@ def train(
     rollout: int = 2_048,
     epochs: int = 4,
     minibatch: int = 256,
-    lr: float = 3e-3,
+    lr: float = 5e-3,
     clip: float = 0.2,
-    entropy_coef: float = 0.02,
+    entropy_coef: float = 0.01,
     value_coef: float = 0.5,
     log=print,
 ) -> ActorCritic:
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed + 1)
     env = BatterGym()
     policy = ActorCritic()
     opt_W = _Adam(policy.W.shape, lr)

@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> None:
     eval_p.add_argument("--policy", type=Path, default=DEFAULT_POLICY)
     eval_p.add_argument("--episodes", type=int, default=500)
     eval_p.add_argument("--seed", type=int, default=1)
-    eval_p.add_argument("--greedy", action="store_true")
+    eval_p.add_argument("--stochastic", action="store_true", help="Sample the policy instead of greedy.")
 
     render_p = sub.add_parser("render", help="Print one pitch as text.")
     render_p.add_argument("--seed", type=int, default=0)
@@ -59,7 +59,7 @@ def _cmd_train(args) -> None:
     policy.save(args.out)
     print(f"Saved {args.out}")
     print()
-    trained = evaluate(args.eval_episodes, seed=args.seed + 1, policy=policy)
+    trained = evaluate(args.eval_episodes, seed=args.seed + 1, policy=policy, greedy=True)
     print(trained.format("trained"))
     print()
     delta = trained.fair_hit_rate - random_stats.fair_hit_rate
@@ -79,14 +79,14 @@ def _cmd_eval(args) -> None:
     if not args.policy.exists():
         raise SystemExit(f"No policy at {args.policy}. Train first or pass --random.")
     policy = ActorCritic.load(args.policy)
-    stats = evaluate(args.episodes, seed=args.seed, policy=policy, greedy=args.greedy)
+    stats = evaluate(args.episodes, seed=args.seed, policy=policy, greedy=not args.stochastic)
     print(stats.format("trained"))
 
 
 def _cmd_render(args) -> None:
     environment = aec_env(render_mode="human")
     environment.reset(seed=args.seed)
-    rng = np.random.default_rng(args.seed)
+    rng = np.random.default_rng(args.seed + 1)
     policy = None if args.random or args.take else _maybe_policy(args.policy)
 
     for agent in environment.agent_iter():
