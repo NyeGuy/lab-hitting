@@ -1,0 +1,218 @@
+"""Run at-bats and match tables with scripted or frozen policies."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lab_hitting.atbat import env as atbat_env
+from lab_hitting.env import BATTER, PITCHER
+from lab_hitting.ppo import ActorCritic
+from lab_hitting.roster import (
+    BATTERS,
+    PITCHERS,
+    is_strike,
+    scripted_batter_action,
+    scripted_pitcher_aim,
+)
+
+
+@dataclass
+class MatchStats:
+    pitcher: str
+    batter: str
+    at_bats: int
+    k: int = 0
+    bb: int = 0
+    hit: int = 0
+    out: int = 0
+    pitches: int = 0
+    in_zone: int = 0
+    fair_hit_pitches: int = 0
+    in_play_pitches: int = 0
+    swinging_miss: int = 0
+    called_strikes: int = 0
+    balls: int = 0
+    inside_arrivals: int = 0
+    inside_fair: int = 0
+    outside_arrivals: int = 0
+    outside_fair: int = 0
+    results: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def k_rate(self) -> float:
+        return self.k / max(self.at_bats, 1)
+
+    @property
+    def bb_rate(self) -> float:
+        return self.bb / max(self.at_bats, 1)
+
+    @property
+    def hit_rate(self) -> float:
+        return self.hit / max(self.at_bats, 1)
+
+    @property
+    def out_rate(self) -> float:
+        return self.out / max(self.at_bats, 1)
+
+    @property
+    def strike_pitch_rate(self) -> float:
+        return self.in_zone / max(self.pitches, 1)
+
+    @property
+    def fair_hit_pitch_rate(self) -> float:
+        return self.fair_hit_pitches / max(self.pitches, 1)
+
+    @property
+    def in_play_pitch_rate(self) -> float:
+        return self.in_play_pitches / max(self.pitches, 1)
+
+    @property
+    def contact_pitch_rate(self) -> float:
+        return (self.fair_hit_pitches + self.in_play_pitches) / max(self.pitches, 1)
+
+    def format(self) -> str:
+        return (
+            f"{self.pitcher:8} vs {self.batter:8}  "
+            f"AB {self.at_bats:4d}  "
+            f"K {self.k_rate:.3f}  BB {self.bb_rate:.3f}  "
+            f"hit {self.hit_rate:.3f}  out {self.out_rate:.3f}  "
+            f"zone {self.strike_pitch_rate:.3f}  "
+            f"fair-p {self.fair_hit_pitch_rate:.3f}  "
+            f"inplay-p {self.in_play_pitch_rate:.3f}"
+        )
+
+
+def _act_pitcher(name: str, obs, policy: ActorCritic | None, rng, aec) -> int:
+    if policy is None:
+        return scripted_pitcher_aim(name, rng)
+    return policy.greedy(obs)
+
+
+def _act_batter(name: str, obs, policy: ActorCritic | None, aec) -> int:
+    if policy is None:
+        return scripted_batter_action(name, aec.unwrapped.pitch.read)
+    return policy.greedy(obs)
+
+
+def play_at_bat(
+    pitcher: str,
+    batter: str,
+    *,
+    seed: int = 0,
+    pitcher_policy: ActorCritic | None = None,
+    batter_policy: ActorCritic | None = None,
+    render: bool = False,
+) -> tuple[str, list[str], dict]:
+    environment = atbat_env(
+        render_mode="human" if render else None,
+        pitcher=pitcher,
+        batter=batter,
+    )
+    environment.reset(seed=seed)
+    rng = environment.unwrapped.np_random
+    for agent in environment.agent_iter():
+        obs, _reward, term, trunc, _info = environment.last()
+        if term or trunc:
+            environment.step(None)
+            continue
+        if agent == PITCHER:
+            action = _act_pitcher(pitcher, obs, pitcher_policy, rng, environment)
+        else:
+            action = _act_batter(batter, obs, batter_policy, environment)
+        environment.step(action)
+    raw = environment.unwrapped
+    text = raw.format_at_bat()
+    log = list(raw.log)
+    info = {
+        "result": raw.result,
+        "balls": int(raw.balls),
+        "strikes": int(raw.strikes),
+        "n_pitches": int(raw.n_pitches),
+    }
+    environment.close()
+    return text, log, info
+
+
+def run_match(
+    pitcher: str,
+    batter: str,
+    *,
+    at_bats: int = 200,
+    seed: int = 0,
+    pitcher_policy: ActorCritic | None = None,
+    batter_policy: ActorCritic | None = None,
+) -> MatchStats:
+    stats = MatchStats(pitcher=pitcher, batter=batter, at_bats=at_bats)
+    environment = atbat_env(pitcher=pitcher, batter=batter)
+    for i in range(at_bats):
+        environment.reset(seed=seed + i)
+        env_rng = environment.unwrapped.np_random
+        for agent in environment.agent_iter():
+            obs, _reward, term, trunc, info = environment.last()
+            if term or trunc:
+                environment.step(None)
+                continue
+            if agent == PITCHER:
+                action = _act_pitcher(pitcher, obs, pitcher_policy, env_rng, environment)
+            else:
+                action = _act_batter(batter, obs, batter_policy, environment)
+            environment.step(action)
+            if agent == BATTER:
+                raw = environment.unwrapped
+                stats.pitches += 1
+                if raw.pitch is not None and is_strike(raw.pitch.arrival):
+                    stats.in_zone += 1
+                    _row, col = divmod(raw.pitch.arrival, 3)
+                    if col == 0:
+                        stats.inside_arrivals += 1
+                    elif col == 2:
+                        stats.outside_arrivals += 1
+                outcome = raw.outcome
+                if outcome == "fair-hit":
+                    stats.fair_hit_pitches += 1
+                    if raw.pitch is not None and is_strike(raw.pitch.arrival):
+                        _r, c = divmod(raw.pitch.arrival, 3)
+                        if c == 0:
+                            stats.inside_fair += 1
+                        elif c == 2:
+                            stats.outside_fair += 1
+                elif outcome == "in-play":
+                    stats.in_play_pitches += 1
+                elif outcome == "swinging_strike":
+                    stats.swinging_miss += 1
+                elif outcome == "called_strike":
+                    stats.called_strikes += 1
+                elif outcome == "ball":
+                    stats.balls += 1
+        result = environment.unwrapped.result
+        stats.results[result] = stats.results.get(result, 0) + 1
+        if result == "K":
+            stats.k += 1
+        elif result == "BB":
+            stats.bb += 1
+        elif result == "hit":
+            stats.hit += 1
+        elif result == "out":
+            stats.out += 1
+    environment.close()
+    return stats
+
+
+def maybe_load(path: Path) -> ActorCritic | None:
+    if path.exists():
+        return ActorCritic.load(path)
+    return None
+
+
+def policy_path(role: str, name: str) -> Path:
+    return Path("runs") / f"{role}_{name}.npz"
+
+
+def measure_table(at_bats: int = 200, seed: int = 0) -> list[MatchStats]:
+    rows = []
+    for pitcher in PITCHERS:
+        rows.append(run_match(pitcher, "contact", at_bats=at_bats, seed=seed))
+    for batter in BATTERS:
+        rows.append(run_match("fast", batter, at_bats=at_bats, seed=seed + 17))
+    return rows

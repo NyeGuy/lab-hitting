@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lab-hitting"
+version = "0.1.0"
+description = "PettingZoo hitting arena: scripted pitcher, learning batter. Stack proof, not a full baseball sim."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "NyeGuy" }]
+dependencies = [
+    "pettingzoo==1.27.0",
+    "gymnasium==1.2.3",
+    "numpy==2.4.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.4.1",
+]
+
+[project.scripts]
+hitting = "lab_hitting.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
