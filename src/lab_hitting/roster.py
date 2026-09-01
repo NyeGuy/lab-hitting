@@ -48,7 +48,7 @@ BATTER_PITCH_REWARD = {
     "fair-hit": 0.85,
 }
 PITCHER_PITCH_REWARD = {
-    "ball": -0.22,
+    "ball": -0.40,
     "called_strike": 0.38,
     "swinging_strike": 0.22,
     "foul": 0.10,

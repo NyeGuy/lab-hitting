@@ -240,7 +240,7 @@ def _cmd_render_pitcher(args) -> None:
 
 
 def _cmd_train_roster_pitcher(args) -> None:
-    vs = args.vs or "contact"
+    vs = args.vs or "slugging"
     if vs not in BATTERS:
         raise SystemExit(f"--vs must be a batter archetype: {BATTERS}")
     out = args.out or policy_path("pitcher", args.pitcher)

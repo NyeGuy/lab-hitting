@@ -40,6 +40,7 @@ def fit_policy(
         batch_logp = np.zeros(n, dtype=np.float64)
         batch_rew = np.zeros(n, dtype=np.float64)
         batch_val = np.zeros(n, dtype=np.float64)
+        batch_done = np.zeros(n, dtype=np.bool_)
         results: list[str] = []
 
         for t in range(n):
@@ -50,15 +51,23 @@ def fit_policy(
             batch_logp[t] = logp
             batch_rew[t] = reward
             batch_val[t] = value
+            batch_done[t] = bool(terminated or truncated)
             if terminated or truncated:
                 results.append(str(info.get("result") or ""))
                 obs, _ = env.reset()
             else:
                 obs = next_obs
 
-        adv = batch_rew - batch_val
+        # Monte Carlo returns so a walk is charged to every ball, not just the last.
+        ret = np.zeros(n, dtype=np.float64)
+        running = 0.0
+        for t in range(n - 1, -1, -1):
+            if batch_done[t]:
+                running = 0.0
+            running = batch_rew[t] + 0.97 * running
+            ret[t] = running
+        adv = ret - batch_val
         adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-        ret = batch_rew
         for _ in range(epochs):
             order = rng.permutation(n)
             for start in range(0, n, minibatch):

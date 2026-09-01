@@ -191,9 +191,6 @@ class raw_env(AECEnv):
             self.rewards[PITCHER] = pitcher_r
             self.terminations = {name: done for name in self.agents}
             self.truncations = {name: (trunc and not done) for name in self.agents}
-            if not done and not trunc:
-                self.pitch = None
-                self.batter_action = None
 
         self.infos = {name: self._info() for name in self.possible_agents}
         self.agent_selection = self._agent_selector.next()

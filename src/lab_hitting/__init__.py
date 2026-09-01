@@ -1,4 +1,4 @@
-"""One-pitch PettingZoo arenas: cage (learning batter) and bullpen (learning pitcher)."""
+"""PettingZoo arenas: cage, bullpen, and roster at-bats."""
 
 from lab_hitting.env import env, raw_env
 from lab_hitting.gym_env import BatterGym, PitcherGym

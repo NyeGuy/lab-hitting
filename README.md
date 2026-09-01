@@ -43,25 +43,68 @@ Batters (contact actually changes):
 | `contact` | more forgiveness, swings the look (fooled by break) |
 
 ```bash
-hitting train --pitcher curve --vs contact
+hitting train --pitcher curve --vs slugging
 hitting train --batter pull --vs fast
 hitting match --pitcher fast --batter slugging
 hitting match --all
-hitting at-bat --pitcher splitter --batter push --seed 0
+hitting at-bat --pitcher fast --batter slugging --seed 3 --scripted
 ```
 
-`--vs` is the scripted/frozen other side. `match` / `at-bat` load `runs/pitcher_<name>.npz` and `runs/batter_<name>.npz` when present (`--scripted` to skip).
+`--vs` is the scripted/frozen other side (default: slugging vs a learning pitcher, fast vs a learning batter). `match` / `at-bat` load `runs/pitcher_<name>.npz` and `runs/batter_<name>.npz` when present (`--scripted` to skip).
 
 An at-bat is a real count: balls, strikes, 2-strike fouls continue, then K / BB / in-play / hit.
 
-Pitcher pay: called strike > swinging miss, balls cost, weak in-play is an out. Off-the-plate junk is not a win.
+Pitcher pay: called strike > swinging miss, balls cost, weak in-play is an out. A walk-only junk policy fails the train check (`zone < 0.50`).
 
-## Measured mixes (scripted vs scripted)
+## Measured — roster is not flavor text
 
-Filled after `hitting match --all` on this machine.
+Scripted vs scripted, 250 at-bats (`hitting match --all --episodes 250 --seed 0`).
+
+Pitchers vs the same **contact** batter (swings the look):
 
 ```
-(pitchers vs contact / batters vs fast — placeholder, replaced after the run)
+fast     vs contact   K 0.000  hit 1.000  out 0.000  zone 0.845  fair-p 0.845
+curve    vs contact   K 0.000  hit 0.000  out 1.000  zone 0.845  fair-p 0.000  inplay-p 0.845
+splitter vs contact   K 0.000  hit 0.000  out 1.000  zone 0.895  fair-p 0.000  inplay-p 0.845
+change   vs contact   K 0.000  hit 1.000  out 0.000  zone 0.845  fair-p 0.845
+```
+
+Break (curve/splitter) turns the same swing-the-look rule from a fair hit into a weak out. Zone stays high — not the bullpen “miss=1 / fair-hit=0” collapse.
+
+Batters vs the same **fast** pitcher:
+
+```
+fast vs pull      K 0.032  hit 0.488  out 0.480  zone 0.839
+fast vs push      K 0.040  hit 0.500  out 0.456  zone 0.823
+fast vs slugging  K 0.656  hit 0.340  out 0.000  zone 0.829
+fast vs contact   K 0.000  hit 1.000  out 0.000  zone 0.850
+```
+
+Pull/push split contact; the slugger takes edges (high K); contact squares the look.
+
+Train one side (`12288` steps, 200 eval AB):
+
+```
+hitting train --batter pull --vs fast
+random   hit 0.530  K 0.035
+trained  hit 0.905  K 0.095
+hit delta vs random: +0.375
+
+hitting train --pitcher curve --vs slugging
+random   K 0.995  BB 0.005  zone 0.823
+trained  K 1.000  BB 0.000  zone 1.000
+```
+
+The curve/slugger pair is already a take-the-edges K; training keeps **every pitch in the zone** (no walk-junk collapse).
+
+Example counted at-bat (`hitting at-bat --pitcher fast --batter slugging --seed 3 --scripted`):
+
+```
+At-bat  fast vs slugging  count 1-3  result K
+  1. fast  aim ball-inside   take  ball           1-0
+  2. fast  aim high-outside  take  called_strike  1-1
+  3. fast  aim high-inside   take  called_strike  1-2
+  4. fast  aim high-inside   take  called_strike  1-3
 ```
 
 ## Cage / bullpen (unchanged)

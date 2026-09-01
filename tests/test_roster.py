@@ -28,9 +28,10 @@ def test_curve_breaks_down_away():
 
 
 def test_splitter_drops():
-    pitch = throw_pitch("splitter", 1)  # high-middle -> low-middle
+    pitch = throw_pitch("splitter", 1)  # high-middle (row 0) -> middle-middle
     assert pitch.read == 1
-    assert pitch.arrival == 7
+    assert pitch.arrival == 4
+    assert throw_pitch("splitter", 4).arrival == 7  # heart drops to low-middle
 
 
 def test_change_is_slow_and_true():

@@ -124,7 +124,12 @@ def play_at_bat(
     raw = environment.unwrapped
     text = raw.format_at_bat()
     log = list(raw.log)
-    info = dict(raw.infos[BATTER])
+    info = {
+        "result": raw.result,
+        "balls": int(raw.balls),
+        "strikes": int(raw.strikes),
+        "n_pitches": int(raw.n_pitches),
+    }
     environment.close()
     return text, log, info
 

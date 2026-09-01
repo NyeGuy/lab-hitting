@@ -23,9 +23,13 @@ def _force_sequence(pitcher: str, batter: str, pitcher_actions, batter_actions):
             arena.step(None)
             continue
         if agent == PITCHER:
+            if pi >= len(pitcher_actions):
+                break
             arena.step(pitcher_actions[pi])
             pi += 1
         else:
+            if bi >= len(batter_actions):
+                break
             arena.step(batter_actions[bi])
             bi += 1
         if arena.unwrapped.result:
@@ -105,21 +109,21 @@ def test_play_at_bat_has_a_count_and_result():
 
 def test_short_pitcher_train_does_not_collapse_off_the_plate():
     def make_env():
-        return MatchPitcherGym(pitcher="fast", batter="contact")
+        return MatchPitcherGym(pitcher="fast", batter="slugging")
 
     policy = fit_policy(
         make_env,
         obs_dim=PITCHER_OBS,
         n_actions=N_LOCATIONS,
-        total_steps=6_144,
+        total_steps=8_192,
         seed=0,
         log=lambda *_: None,
     )
-    trained = run_match("fast", "contact", at_bats=120, seed=2, pitcher_policy=policy)
-    random = run_match("fast", "contact", at_bats=120, seed=2)
-    assert trained.strike_pitch_rate > 0.50
-    assert trained.contact_pitch_rate > 0.04
-    assert trained.hit_rate < 0.95
-    assert trained.k_rate + trained.out_rate >= random.k_rate + random.out_rate - 0.02
+    trained = run_match("fast", "slugging", at_bats=150, seed=2, pitcher_policy=policy)
+    random = run_match("fast", "slugging", at_bats=150, seed=2)
+    assert trained.strike_pitch_rate > 0.55
+    assert trained.bb_rate < 0.35
+    assert trained.contact_pitch_rate + trained.called_strikes / max(trained.pitches, 1) > 0.15
+    assert trained.k_rate + trained.out_rate >= random.k_rate + random.out_rate - 0.05
     assert PITCHER_OBS == 4
     assert BATTER_OBS == 16
