@@ -44,4 +44,11 @@ Distinct archetypes vs the same opponent produce different outcome mixes. Those 
 
 ## Visualization
 
-Sit. No Phaser. No batter's-box view.
+As a researcher I can open a browser, pick a roster pitcher and batter, and watch a counted at-bat in a batter’s-box view (plate, 3×3 zone, ball pockets, pitch path, swing, named outcome).
+
+Two modes:
+
+- **Batter’s box (test)** — playable without the CLI. Loads saved `runs/{role}_{name}.npz` (or exported `policies.json`) when present; otherwise scripted archetypes. Outcomes read as ball / strike / foul / in-play / hit / out / K.
+- **Train** — pick pitcher or batter, pick archetype, start/stop the existing PettingZoo + tiny PPO loop. This is a local Python API (`hitting serve`). A Vercel preview does not run PPO.
+
+No Phaser. SVG + HTML is enough. Roster math is unchanged.

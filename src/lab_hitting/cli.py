@@ -12,9 +12,17 @@ from lab_hitting.env import BATTER, N_BATTER_ACTIONS, PITCHER, batter_action_nam
 from lab_hitting.env import scripted_pitch, scripted_swing
 from lab_hitting.fit import fit_policy
 from lab_hitting.match_gym import MatchBatterGym, MatchPitcherGym
-from lab_hitting.play import maybe_load, measure_table, play_at_bat, policy_path, run_match
+from lab_hitting.play import (
+    export_policies_json,
+    maybe_load,
+    measure_table,
+    play_at_bat,
+    policy_path,
+    run_match,
+)
 from lab_hitting.ppo import ActorCritic, evaluate, train
 from lab_hitting.roster import BATTERS, N_LOCATIONS, PITCHERS, roster_lines
+from lab_hitting.serve import DEFAULT_HOST, DEFAULT_PORT, serve
 
 DEFAULT_POLICY = Path("runs/batter.npz")
 DEFAULT_PITCHER = Path("runs/pitcher.npz")
@@ -83,6 +91,25 @@ def main(argv: list[str] | None = None) -> None:
     ab_p.add_argument("--seed", type=int, default=0)
     ab_p.add_argument("--scripted", action="store_true")
 
+    serve_p = sub.add_parser(
+        "serve",
+        help="Local API for the batter's-box UI (train + optional static web/out).",
+    )
+    serve_p.add_argument("--host", default=DEFAULT_HOST)
+    serve_p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve_p.add_argument(
+        "--static",
+        type=Path,
+        default=Path("web/out"),
+        help="Built Next export to serve at /. Missing is fine; use npm run dev.",
+    )
+
+    exp_p = sub.add_parser(
+        "export-policies",
+        help="Write runs/*.npz as JSON for the browser box (web/public/policies.json).",
+    )
+    exp_p.add_argument("--out", type=Path, default=Path("web/public/policies.json"))
+
     args = parser.parse_args(argv)
     if args.cmd == "roster":
         print("\n".join(roster_lines()))
@@ -100,6 +127,13 @@ def main(argv: list[str] | None = None) -> None:
         _cmd_render_pitcher(args)
     elif args.cmd == "match":
         _cmd_match(args)
+    elif args.cmd == "serve":
+        serve(host=args.host, port=args.port, static_root=args.static)
+    elif args.cmd == "export-policies":
+        payload = export_policies_json(args.out)
+        n_p = len(payload["pitchers"])
+        n_b = len(payload["batters"])
+        print(f"Wrote {args.out} ({n_p} pitchers, {n_b} batters). Missing checkpoints stay scripted.")
     else:
         _cmd_at_bat(args)
 
@@ -121,6 +155,10 @@ def _cmd_train(args) -> None:
     print(f"Training tiny CPU PPO for {args.steps} pitches...")
     policy = train(total_steps=args.steps, seed=args.seed)
     policy.save(out)
+    try:
+        export_policies_json(Path("web/public/policies.json"))
+    except OSError:
+        pass
     print(f"Saved {out}")
     print()
     trained = evaluate(args.eval_episodes, seed=args.seed + 1, policy=policy, greedy=True)
@@ -259,6 +297,10 @@ def _cmd_train_roster_pitcher(args) -> None:
         seed=args.seed,
     )
     policy.save(out)
+    try:
+        export_policies_json(Path("web/public/policies.json"))
+    except OSError:
+        pass
     print(f"Saved {out}")
     trained = run_match(
         args.pitcher,
@@ -300,6 +342,10 @@ def _cmd_train_roster_batter(args) -> None:
         seed=args.seed,
     )
     policy.save(out)
+    try:
+        export_policies_json(Path("web/public/policies.json"))
+    except OSError:
+        pass
     print(f"Saved {out}")
     trained = run_match(
         vs,

@@ -73,6 +73,16 @@ class ActorCritic:
     def greedy(self, obs: np.ndarray) -> int:
         return int(np.argmax(self.logits(obs)[0]))
 
+    def to_json(self) -> dict:
+        return {
+            "obs_dim": int(self.obs_dim),
+            "n_actions": int(self.n_actions),
+            "W": self.W.tolist(),
+            "b": self.b.tolist(),
+            "vW": self.vW.tolist(),
+            "vb": float(self.vb),
+        }
+
     def save(self, path: str | Path) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)

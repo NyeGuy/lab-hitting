@@ -22,6 +22,7 @@ def fit_policy(
     entropy_coef: float = 0.02,
     value_coef: float = 0.5,
     log=print,
+    should_stop=None,
 ) -> ActorCritic:
     rng = np.random.default_rng(seed + 1)
     env = make_env()
@@ -34,6 +35,9 @@ def fit_policy(
     steps_done = 0
     iteration = 0
     while steps_done < total_steps:
+        if should_stop is not None and should_stop():
+            log(f"stop requested at step {steps_done}")
+            break
         n = min(rollout, total_steps - steps_done)
         batch_obs = np.zeros((n, obs_dim), dtype=np.float64)
         batch_act = np.zeros(n, dtype=np.int64)

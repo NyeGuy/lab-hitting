@@ -1,10 +1,11 @@
 # lab-hitting
 
-PettingZoo training proofs. Not a baseball game, not a nine-inning sim, no Phaser.
+PettingZoo training proofs, plus a small batter’s-box UI. Not a nine-inning sim.
 
 - **Cage:** scripted pitcher, learning batter (`hitting train`)
 - **Bullpen:** learning pitcher, hunt-heart batter (`hitting train-pitcher`)
 - **Roster match:** pick a pitcher *or* a batter, train that side, run a counted at-bat
+- **Box viz:** browser UI to pick a pair, play an at-bat, and (locally) start the same PPO train loop
 
 ## Install
 
@@ -17,6 +18,33 @@ pip install -e ".[dev]"
 ```
 
 Pinned: `pettingzoo==1.27.0`, `gymnasium==1.2.3`, `numpy==2.4.6`. Tiny CPU PPO (no PyTorch).
+
+## Batter’s box (browser)
+
+Preview = box viz + scripted/exported policies. Train = local Python API. Vercel cannot run long CPU PPO.
+
+```bash
+# UI only (scripted archetypes, or web/public/policies.json if you exported)
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 — **Batter’s box** tab, pick pitcher + batter, Play at-bat. No CLI required.
+
+```bash
+# Local API (train tab, optional Python engine in the box)
+hitting serve
+```
+
+API is http://127.0.0.1:8765 (`/api/at-bat`, `/api/train/start`, …). After `cd web && npm run build`, `hitting serve` also hosts `web/out`.
+
+```bash
+hitting export-policies   # writes web/public/policies.json from runs/*.npz
+hitting train --batter pull --vs fast
+```
+
+Select the existing 4 pitchers (`fast` / `curve` / `splitter` / `change`) and 4 batters (`pull` / `push` / `slugging` / `contact`). Missing checkpoints fall back to scripted.
 
 ## Roster
 
@@ -123,5 +151,7 @@ Bullpen hunt-heart (`16384` steps): random miss **0.456** → trained **1.000**.
 ```bash
 pytest
 ```
+
+Browser physics are a port of `roster.py`; `tests/golden_viz.json` pins throw/contact for the UI.
 
 See [STORIES.md](STORIES.md).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from lab_hitting.roster import (
     BATTERS,
     PITCHERS,
     is_strike,
+    location_name,
     scripted_batter_action,
     scripted_pitcher_aim,
 )
@@ -132,6 +134,121 @@ def play_at_bat(
     }
     environment.close()
     return text, log, info
+
+
+def readable_pitch_outcome(outcome: str) -> str:
+    """UI labels: ball / strike / foul / in-play / hit (fair-hit)."""
+    if outcome in {"called_strike", "swinging_strike"}:
+        return "strike"
+    if outcome == "fair-hit":
+        return "hit"
+    return outcome
+
+
+def play_at_bat_trace(
+    pitcher: str,
+    batter: str,
+    *,
+    seed: int = 0,
+    pitcher_policy: ActorCritic | None = None,
+    batter_policy: ActorCritic | None = None,
+) -> dict:
+    """Same at-bat as play_at_bat, plus a structured pitch list for the box UI."""
+    environment = atbat_env(pitcher=pitcher, batter=batter)
+    environment.reset(seed=seed)
+    rng = environment.unwrapped.np_random
+    pitches: list[dict] = []
+    for agent in environment.agent_iter():
+        obs, _reward, term, trunc, _info = environment.last()
+        if term or trunc:
+            environment.step(None)
+            continue
+        if agent == PITCHER:
+            action = _act_pitcher(pitcher, obs, pitcher_policy, rng, environment)
+        else:
+            action = _act_batter(batter, obs, batter_policy, environment)
+        environment.step(action)
+        if agent == BATTER:
+            raw = environment.unwrapped
+            assert raw.pitch is not None
+            swing_name = (
+                "take"
+                if raw.batter_action == 0
+                else location_name(int(raw.batter_action) - 1)
+            )
+            pitches.append(
+                {
+                    "n": int(raw.n_pitches),
+                    "name": raw.pitch.name,
+                    "aim": int(raw.pitch.aim),
+                    "aim_name": location_name(raw.pitch.aim),
+                    "read": int(raw.pitch.read),
+                    "read_name": location_name(raw.pitch.read),
+                    "arrival": int(raw.pitch.arrival),
+                    "arrival_name": location_name(raw.pitch.arrival),
+                    "speed": float(raw.pitch.speed),
+                    "in_zone": bool(is_strike(raw.pitch.arrival)),
+                    "batter_action": int(raw.batter_action),
+                    "swing": swing_name,
+                    "outcome": raw.outcome,
+                    "readable": readable_pitch_outcome(raw.outcome),
+                    "balls": int(raw.balls),
+                    "strikes": int(raw.strikes),
+                }
+            )
+    raw = environment.unwrapped
+    text = raw.format_at_bat()
+    log = list(raw.log)
+    trace = {
+        "pitcher": pitcher,
+        "batter": batter,
+        "seed": int(seed),
+        "pitcher_source": "trained" if pitcher_policy is not None else "scripted",
+        "batter_source": "trained" if batter_policy is not None else "scripted",
+        "result": raw.result,
+        "balls": int(raw.balls),
+        "strikes": int(raw.strikes),
+        "n_pitches": int(raw.n_pitches),
+        "text": text,
+        "log": log,
+        "pitches": pitches,
+    }
+    environment.close()
+    return trace
+
+
+def policy_inventory() -> dict:
+    return {
+        "pitchers": {name: policy_path("pitcher", name).exists() for name in PITCHERS},
+        "batters": {name: policy_path("batter", name).exists() for name in BATTERS},
+    }
+
+
+def load_pair(pitcher: str, batter: str, *, scripted: bool = False):
+    if scripted:
+        return None, None
+    return maybe_load(policy_path("pitcher", pitcher)), maybe_load(policy_path("batter", batter))
+
+
+def collect_policies() -> dict:
+    payload: dict = {"pitchers": {}, "batters": {}}
+    for name in PITCHERS:
+        found = maybe_load(policy_path("pitcher", name))
+        if found is not None:
+            payload["pitchers"][name] = found.to_json()
+    for name in BATTERS:
+        found = maybe_load(policy_path("batter", name))
+        if found is not None:
+            payload["batters"][name] = found.to_json()
+    return payload
+
+
+def export_policies_json(path: Path | None = None) -> dict:
+    payload = collect_policies()
+    dest = path if path is not None else Path("web/public/policies.json")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(payload, indent=2) + "\n")
+    return payload
 
 
 def run_match(
