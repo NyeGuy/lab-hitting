@@ -22,7 +22,7 @@ PRs [#1](https://github.com/NyeGuy/lab-hitting/pull/1)–[#4](https://github.com
 | `src/lab_hitting/` | PettingZoo AEC cage + bullpen, tiny CPU PPO, roster, CLI (`hitting`) | PRs #1–#4 |
 | `src/lab_hitting/serve.py` | Local train/box API (`hitting serve`) | PR #4 |
 | `web/` | Next.js batter’s-box + Train tabs (static export) | PR #4 |
-| `tests/` | pytest (+ TS golden check in `web/`) | PRs #1–#4 |
+| `tests/` | pytest (`web/` golden check on #4) | PRs #1–#4 |
 | `STORIES.md` | Researcher stories for those slices | PRs #1–#4 |
 
 Stacked restore points (later contains earlier):
